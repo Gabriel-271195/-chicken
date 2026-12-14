@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小雞過馬路</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+    background: #87CEEB;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    color: #333;
+  }
+  h1 { margin: 0 0 8px 0; font-size: 28px; color: #2E5C2E; }
+  #game {
+    position: relative;
+    display: block;
+    background: #2E7D32;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    border-radius: 6px;
+  }
+  canvas { display: block; border-radius: 6px; }
+  #ui {
+    position: absolute;
+    top: 8px; left: 8px; right: 8px;
+    pointer-events: none;
+    text-align: center;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+    font-weight: bold;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+  }
+  #overlay h2 { margin: 0 0 12px 0; color: #ffeb3b; font-size: 32px; text-shadow: 0 2px 4px rgba(0,0,0,0.6); }
+  #msg { color: #fff; font-size: 18px; margin: 0 0 16px 0; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+  button {
+    padding: 10px 24px;
+    font-size: 18px;
+    font-family: inherit;
+    background: #ffeb3b;
+    color: #2E5C2E;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+  }
+  button:hover { background: #fdd835; }
+  #hint { margin-top: 14px; color: rgba(255,255,255,0.9); font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>小雞過馬路</h1>
+<div id="game">
+  <div id="ui">分數：<span id="score">0</span></div>
+  <canvas id="canvas" width="400" height="500"></canvas>
+  <div id="overlay">
+    <h2 id="title">遊戲結束</h2>
+    <p id="msg"></p>
+    <button id="restartBtn">再試一次</button>
+  </div>
+</div>
+<div id="hint">↑ ↓ ← → 或 W A S D 移動，先過最上方的草地即獲勝</div>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const overlay = document.getElementById('overlay');
+const titleEl = document.getElementById('title');
+const msgEl = document.getElementById('msg');
+const restartBtn = document.getElementById('restartBtn');
+
+const COLS = 10;
+const ROWS = 12;
+const CELL = 40;
+canvas.width = COLS * CELL;
+canvas.height = ROWS * CELL;
+
+const PLAYER_SIZE = 28;
+const CAR_HEIGHT = 26;
+const CAR_SPEED_BASE = 1.6;
+
+const state = {
+  score: 0,
+  started: false,
+  gameOver: false,
+  won: false,
+  player: null,
+  cars: [],
+  keys: {}
+};
+
+const LANES = [
+  { y: 1, dir: 1, speed: CAR_SPEED_BASE * 1.0, color: '#d32f2f' },
+  { y: 2, dir: -1, speed: CAR_SPEED_BASE * 1.3, color: '#1565c0' },
+  { y: 3, dir: 1, speed: CAR_SPEED_BASE * 1.6, color: '#6a1b9a' },
+  { y: 4, dir: -1, speed: CAR_SPEED_BASE * 1.9, color: '#e65100' },
+  { y: 6, dir: 1, speed: CAR_SPEED_BASE * 1.1, color: '#d32f2f' },
+  { y: 7, dir: -1, speed: CAR_SPEED_BASE * 1.4, color: '#1565c0' },
+  { y: 8, dir: 1, speed: CAR_SPEED_BASE * 1.7, color: '#6a1b9a' },
+];
+
+function reset() {
+  state.score = 0;
+  state.gameOver = false;
+  state.won = false;
+  state.started = false;
+  state.player = { x: 4 * CELL + CELL/2, y: 11 * CELL + CELL/2 };
+  state.cars = [];
+  LANES.forEach((lane, i) => {
+    const count = 2 + (i % 2);
+    for (let j = 0; j < count; j++) {
+      state.cars.push({
+        lane,
+        x: Math.random() * canvas.width,
+        w: 40 + Math.random() * 30,
+        h: CAR_HEIGHT,
+        speed: lane.speed * lane.dir
+      });
+    }
+  });
+  scoreEl.textContent = state.score;
+  overlay.style.display = 'none';
+}
+
+function drawGrid() {
+  // 草地
+  ctx.fillStyle = '#4CAF50';
+  ctx.fillRect(0, 0, canvas.width, CELL);
+  ctx.fillRect(0, canvas.height - CELL, canvas.width, CELL);
+  // 道路
+  ctx.fillStyle = '#555';
+  ctx.fillRect(0, CELL, canvas.width, canvas.height - CELL * 2);
+  // 道路分隔線
+  ctx.strokeStyle = '#fff';
+  ctx.setLineDash([10, 10]);
+  ctx.lineWidth = 3;
+  for (let r = 1; r <= ROWS - 2; r++) {
+    ctx.beginPath();
+    ctx.moveTo(0, r * CELL);
+    ctx.lineTo(canvas.width, r * CELL);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+
+function drawPlayer() {
+  const p = state.player;
+  ctx.fillStyle = '#ffeb3b';
+  ctx.beginPath();
+  ctx.arc(p.x, p.y - 4, PLAYER_SIZE/2, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = '#f57f17';
+  ctx.beginPath();
+  ctx.arc(p.x - 7, p.y - 8, 6, 0, Math.PI*2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(p.x + 7, p.y - 8, 6, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = '#333';
+  ctx.beginPath();
+  ctx.arc(p.x - 4, p.y - 6, 3, 0, Math.PI*2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(p.x + 4, p.y - 6, 3, 0, Math.PI*2);
+  ctx.fill();
+}
+
+function drawCars() {
+  state.cars.forEach(car => {
+    ctx.fillStyle = car.lane.color;
+    ctx.beginPath();
+    ctx.roundRect(car.x, car.lane.y * CELL + (CELL - car.h)/2, car.w, car.h, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+}
+
+function update() {
+  if (!state.started || state.gameOver) return;
+
+  state.cars.forEach(car => {
+    car.x += car.speed;
+    if (car.speed > 0 && car.x > canvas.width) car.x = -car.w;
+    if (car.speed < 0 && car.x + car.w < 0) car.x = canvas.width;
+  });
+
+  // 碰撞檢查
+  const r = PLAYER_SIZE / 2;
+  state.cars.forEach(car => {
+    const cx = car.x + car.w / 2;
+    const cy = car.lane.y * CELL + CELL / 2;
+    const dx = Math.abs(state.player.x - cx) - (car.w / 2 + r - 4);
+    const dy = Math.abs(state.player.y - cy) - (car.h / 2 + r - 4);
+    if (dx < 0 && dy < 0) {
+      gameOver(false);
+    }
+  });
+
+  // 勝利判定：到達最上方草地
+  if (state.player.y <= CELL) {
+    gameOver(true);
+  }
+}
+
+function gameOver(won) {
+  state.gameOver = true;
+  state.won = won;
+  overlay.style.display = 'flex';
+  titleEl.textContent = won ? '恭喜通關！' : '被撞到了！';
+  msgEl.textContent = won ? `你成功過馬路，分數：${state.score}` : `小雞被車輛撞到，分數：${state.score}`;
+}
+
+function movePlayer(dx, dy) {
+  if (state.started && !state.gameOver) {
+    state.player.x = Math.min(Math.max(state.player.x + dx, rClamp()), canvas.width - rClamp());
+    state.player.y = Math.min(Math.max(state.player.y + dy, CELL + rClamp()), (ROWS - 1) * CELL + rClamp());
+    if (state.player.y < (ROWS - 2) * CELL + rClamp() && state.player.y > CELL + rClamp()) {
+      // 計分：每向前移動一格加分
+    }
+  }
+}
+
+function rClamp() { return PLAYER_SIZE / 2 + 2; }
+
+function handleKey(e) {
+  state.keys[e.code] = e.type === 'keydown';
+  if (e.type === 'keydown') {
+    if (state.gameOver) return;
+    if (!state.started) state.started = true;
+    let moved = false;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') { movePlayer(0, -CELL); moved = true; }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') { movePlayer(0, CELL); moved = true; }
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { movePlayer(-CELL, 0); moved = true; }
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') { movePlayer(CELL, 0); moved = true; }
+    if (moved) {
+      // 到達新的安全區加分：越過車道往上
+      const row = Math.floor(state.player.y / CELL);
+      if (row < 6 && row >= 1) {
+        // 每過一條車道加分，避免重複計分用簡單標記
+      }
+    }
+  }
+}
+
+window.addEventListener('keydown', handleKey);
+window.addEventListener('keyup', handleKey);
+
+// 簡易計分：每往上移動一條車道 +1 分，記錄最高到達列
+let bestRow = ROWS - 1;
+function updateScore() {
+  const row = Math.floor(state.player.y / CELL);
+  if (row < bestRow) {
+    bestRow = row;
+    state.score = (ROWS - 1 - row) * 10;
+    scoreEl.textContent = state.score;
+  }
+}
+
+function loop() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawGrid();
+  drawCars();
+  drawPlayer();
+  update();
+  updateScore();
+  requestAnimationFrame(loop);
+}
+
+restartBtn.addEventListener('click', () => {
+  reset();
+  state.started = true;
+});
+
+reset();
+loop();
+</script>
+</body>
+</html>

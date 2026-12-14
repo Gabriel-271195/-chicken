@@ -157,6 +157,22 @@ function drawGrid() {
   ctx.setLineDash([]);
 }
 
+function drawFinishLine() {
+  // 終點標記：在最上方草地繪製一個旗幟與文字
+  ctx.fillStyle = '#ff5252';
+  ctx.fillRect(canvas.width / 2 - 10, 0, 20, CELL);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(canvas.width / 2 - 6, 4, 12, CELL - 8);
+  ctx.fillStyle = '#ff5252';
+  ctx.fillRect(canvas.width / 2 + 6, 4, 4, 6);
+
+  ctx.fillStyle = '#ffeb3b';
+  ctx.font = 'bold 20px "Microsoft JhengHei", "PingFang TC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('終點', canvas.width / 2, CELL / 2 + 7);
+  ctx.textAlign = 'start';
+}
+
 function drawPlayer() {
   const p = state.player;
   ctx.fillStyle = '#ffeb3b';
@@ -275,6 +291,7 @@ function updateScore() {
 function loop() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   drawGrid();
+  drawFinishLine();
   drawCars();
   drawPlayer();
   update();

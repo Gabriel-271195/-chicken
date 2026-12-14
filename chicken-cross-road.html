@@ -228,8 +228,8 @@ function update() {
     }
   });
 
-  // 勝利判定：到達最上方草地
-  if (state.player.y <= CELL) {
+  // 勝利判定：到達最上方草地（第 0 行）
+  if (Math.floor(state.player.y / CELL) === 0) {
     gameOver(true);
   }
 }
@@ -245,7 +245,7 @@ function gameOver(won) {
 function movePlayer(dx, dy) {
   if (state.started && !state.gameOver) {
     state.player.x = Math.min(Math.max(state.player.x + dx, rClamp()), canvas.width - rClamp());
-    state.player.y = Math.min(Math.max(state.player.y + dy, CELL + rClamp()), (ROWS - 1) * CELL + rClamp());
+    state.player.y = Math.min(Math.max(state.player.y + dy, rClamp()), (ROWS - 1) * CELL + rClamp());
     if (state.player.y < (ROWS - 2) * CELL + rClamp() && state.player.y > CELL + rClamp()) {
       // 計分：每向前移動一格加分
     }
